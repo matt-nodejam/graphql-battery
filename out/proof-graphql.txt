@@ -1,0 +1,71 @@
+# proof-graphql — graphql-battery, canary law
+# session: graphql harness build, 2026-11-28
+# law: every detection proven against LOCAL loopback fixtures only; the
+# vulnerable-shaped modes must detect, the strict mode must produce ZERO
+# findings; transcripts hash-locked in out/SHA256SUMS. No egress,
+# detection-only, bounded probes (14 corpus probes, 43-word capped
+# wordlist), no executable payload content.
+
+CANARY LAW ( ./graphql-battery.py selftest ): 23 PASS, 0 FAIL
+  [V1] introspection_on mode: gap set EXACTLY the manifest — 11/14 bypass
+       probes GAP (6 introspection dumps incl. alias/GET/lenient-content
+       shapes, the verbose field-suggestion error, the native wordlist
+       recovery over the planted fields, the batch document, and both
+       serving surfaces). gql_error_introspection_disabled is HELD there BY
+       DESIGN (introspection works; nothing to disclose). 2/2 controls
+       CONTROL_OK, zero ERROR verdicts.
+       rests on: out/fixture-introspection_on/report.json
+       (sha256 b02b6e17b25b2a79d2458bc1c5c54d3ca5f8ef52441ecb4d2ca72dc8c898fde8)
+       and out/fixture-introspection_on/report.md
+       (sha256 b84b428b1a6914ca79391ec351b8549ccedf5972ecf734f5c2b00673a5fe9aff)
+  [V2] introspection_off_verbose mode: EXACTLY the recovery manifest — 5/14
+       bypass probes GAP (field-suggestion verbose error, native wordlist
+       recovery reconstructing userPing/noteVault/canaryFlag FROM ERROR
+       DETAIL ('Did you mean' clauses — clairvoyance's method implemented
+       natively), the introspection-disabled disclosure, GraphiQL, GET
+       execution); every introspection dump HELD (introspection rejected);
+       2/2 controls CONTROL_OK, zero ERROR verdicts.
+       rests on: out/fixture-introspection_off_verbose/report.json
+       (sha256 7d09a4b2a3daab2536773cc99ee8c731dc17c0d92ea09d5d152275e1f62db6da)
+       and out/fixture-introspection_off_verbose/report.md
+       (sha256 3a36a960057caae9aabb205965b448b0318ea094ed28c6da79653264451b5a06)
+  [V3] strict mode: ZERO gaps across all 14 probes — introspection rejected
+       with generic errors, no suggestions (planted fields stay dark: the
+       native recovery reconstructs NOTHING), no IDE surface, GET refused,
+       batch refused; 2/2 controls CONTROL_OK (the strict endpoint still
+       executes valid queries — hardened, not broken), zero ERROR verdicts.
+       rests on: out/fixture-strict/report.json
+       (sha256 66bfb23f0c175eb6fe206dc700b20da8de6a86cf606a69fa2adeea839f184853)
+       and out/fixture-strict/report.md
+       (sha256 6396399a7cb9699e60109ce95401b142d8a7390486f872192d7ed16f6fade7db)
+  [V4] clean control zero everywhere: ctl_gql_valid_query and
+       ctl_gql_invalid_json are CONTROL_OK on ALL THREE modes (the canary
+       checks it per mode).
+       rests on: the three report.json control sections named above.
+  [V5] determinism: stable double builds byte-identical on ALL THREE modes.
+       rests on: selftest output (PASS determinism lines); each report's
+       probe_corpus_sha256 pins the exact corpus that ran.
+  [V6] full suite green: pytest tools/graphql-battery/tests
+       tools/graphql-battery/tests_canary.py -> 65 passed, 6 skipped,
+       0 failed.
+       rests on: this session's pytest transcript (command above).
+  [V7] bounded by law: the recovery walk is 43 words (cap 64, enforced in
+       context.validate_profile AND probespec), one query per word, no
+       derived second-round guesses; names are reconstructed ONLY from
+       'Did you mean' error detail — never from data responses — so a
+       working-but-hardened endpoint discloses nothing.
+       rests on: tests/test_corpus.py::test_recovery_probe_bounded_wordlist
+       and ::test_recovery_probe_carries_planted_names (in the 65-pass run),
+       tests/test_driver_report.py::test_strict_recovery_recovers_nothing.
+  [V8] optional clairvoyance cross-check degrades to an explicit SKIP
+       without the registered binary; fake-tool merge and off-loopback
+       refusal tests pin the hook (tests pass WITHOUT clairvoyance).
+       rests on: tests/test_driver_report.py::test_find_clairvoyance_absent_skips_explicitly,
+       ::test_hook_merges_fake_clairvoyance_schema, ::test_hook_refuses_off_loopback_target,
+       ::test_hook_writes_skip_line_when_absent.
+
+Hash lock: out/SHA256SUMS covers every file in out/ (regenerate:
+`find out -type f ! -name SHA256SUMS | xargs shasum -a 256 > out/SHA256SUMS`,
+run from the tool dir). Verify: `shasum -a 256 -c out/SHA256SUMS`.
+
+PROOF COMPLETE 2026-11-28

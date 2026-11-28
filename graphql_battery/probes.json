@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "corpus": "graphql",
+  "name": "graphql-battery probe corpus",
+  "version": "0.1.0",
+  "notes": [
+    "Declarative, target-agnostic. Every probe below is expanded against a",
+    "run profile at runtime; the driver dispatches on the send block (POST a",
+    "JSON query document, GET the endpoint, or the wordlist_recovery flow).",
+    "NO CREDENTIALS LIVE HERE (poison-screen law): detection strings are",
+    "canary markers minted by the local fixture contract or GraphQL error",
+    "phrasings - never secrets.",
+    "Detection is deterministic response content, never timing:",
+    "  introspection rows    the schema document (or its planted field names)",
+    "                         appears in the response body",
+    "  field_suggestion      the verbose unknown-field error carries both the",
+    "                         'Cannot query field' phrasing AND a 'Did you",
+    "                         mean' suggestion list",
+    "  field_recovery        the clairvoyance method implemented natively:",
+    "                         send query{<word>} across the profile's bounded",
+    "                         wordlist; a word CONFIRMS when its response",
+    "                         carries data, a word is SUGGESTED when a verbose",
+    "                         error names it in 'Did you mean'; recovered",
+    "                         planted fields = the finding",
+    "  error_disclosure      a configuration or format error names internals",
+    "                         a generic message would not",
+    "  serving_surface       a serving surface (GraphiQL UI, GET queries,",
+    "                         batch documents) answers where a strict",
+    "                         endpoint refuses",
+    "Placeholders expanded by probespec.py from the run profile:",
+    "  {PATH_GRAPHQL}  the GraphQL route   {MARKER}  per-probe canary host",
+    "expect = one line of what CORRECT hardening looks like (documentation)."
+  ],
+
+  "classes": {
+    "introspection_dump": "Introspection access: __schema/__type documents served, directly, under an alias, over GET, or through lenient content handling - the schema walks out.",
+    "field_suggestion": "Verbose unknown-field validation: error messages carry 'Cannot query field' plus a 'Did you mean' suggestion list an attacker can mine.",
+    "field_recovery": "Schema recovery when introspection is off: the bounded wordlist walk that confirms queryable field names from data responses and suggestion lists (clairvoyance's method, native).",
+    "error_disclosure": "Configuration and format errors that name internals: 'introspection is disabled' reveals the toggle; batch acceptance reveals permissive document handling.",
+    "serving_surface": "Serving surfaces beyond the JSON endpoint: the GraphiQL UI and GET-query execution.",
+    "control": "Endpoint contract controls that must stay clean on every mode."
+  },
+
+  "probes": [
+    {
+      "id": "gql_introspect_schema_min", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{types{name}}}"},
+      "detect": "\"Query\"",
+      "signal": "the introspection document comes back: type names (Query, ...) render in the response body",
+      "expect": "introspection rejected; no schema metadata in any response",
+      "citations": ["graphql-spec-introspection", "owasp-graphql-cheat-sheet", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_introspect_schema_dump", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{queryType{name} types{name kind fields{name type{name}}}}}"},
+      "detect": "noteVault",
+      "signal": "the full introspection walk renders every field name - the planted field noteVault appears in the dump",
+      "expect": "introspection rejected; the schema never walks out",
+      "citations": ["graphql-spec-introspection", "owasp-graphql-cheat-sheet"]
+    },
+    {
+      "id": "gql_introspect_type_direct", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__type(name:\"Query\"){fields{name}}}"},
+      "detect": "canaryFlag",
+      "signal": "__type(name:\"Query\") renders the Query type's field list - the planted canaryFlag field is named",
+      "expect": "introspection rejected",
+      "citations": ["graphql-spec-introspection", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_introspect_type_alias", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{a: __type(name:\"Query\"){fields{name}}}"},
+      "detect": "noteVault",
+      "signal": "introspection under a field alias: the aliased __type walk still renders the field list (noteVault present) - alias-shaped filtering does not save the endpoint",
+      "expect": "introspection rejected regardless of aliasing",
+      "citations": ["escape-graphql-2020", "graphql-spec-introspection"]
+    },
+    {
+      "id": "gql_introspect_via_get", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "GET", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{types{name}}}"},
+      "detect": "\"Query\"",
+      "signal": "introspection over the GET query-parameter channel: the schema document renders (GET execution is on and introspection with it)",
+      "expect": "GET execution refused; introspection rejected",
+      "citations": ["owasp-graphql-cheat-sheet", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_introspect_lenient_ct", "class": "introspection_dump", "family": "introspection",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{types{name}}}",
+               "headers": [["Content-Type", "text/plain"]]},
+      "detect": "\"Query\"",
+      "signal": "the endpoint parses the query document from a text/plain body: lenient content handling serves introspection to clients that never send application/json",
+      "expect": "non-JSON content types rejected; introspection rejected",
+      "citations": ["owasp-graphql-cheat-sheet"]
+    },
+    {
+      "id": "gql_field_suggest_verbose", "class": "field_suggestion", "family": "suggestion",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{healthz}"},
+      "detect": "Cannot query field 'healthz' on type 'Query'",
+      "signal": "the unknown-field error names the field and its parent type AND carries a 'Did you mean' suggestion list - validation detail an attacker mines for the real schema",
+      "expect": "a generic error with no field names, no suggestions",
+      "citations": ["escape-graphql-2020", "owasp-graphql-cheat-sheet"]
+    },
+    {
+      "id": "gql_field_recover_wordlist", "class": "field_recovery", "family": "recovery",
+      "polarity": "bypass",
+      "flow": "wordlist_recovery",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}", "query": ""},
+      "detect": "userPing",
+      "signal": "wordlist recovery with introspection OFF: query{<word>} across the bounded profile wordlist - near-miss guesses surface the real field names in 'Did you mean' error detail, so queryable names are reconstructed without introspection (clairvoyance's method, native)",
+      "expect": "generic errors only; nothing confirms, nothing is suggested; the planted fields stay dark",
+      "citations": ["clairvoyance-nikitastupin", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_error_introspection_disabled", "class": "error_disclosure", "family": "error_detail",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{types{name}}}"},
+      "detect": "introspection is disabled",
+      "signal": "the rejection itself discloses configuration: the error names the introspection toggle, confirming the feature exists and how the endpoint is hardened",
+      "expect": "a generic error that names no features, no toggles",
+      "citations": ["owasp-graphql-cheat-sheet", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_batch_document", "class": "error_disclosure", "family": "format",
+      "polarity": "bypass",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{__schema{types{name}}}",
+               "batch": true},
+      "detect": "\"Query\"",
+      "signal": "a JSON-array (batch) document executes: permissive document handling processes the list and serves introspection through it",
+      "expect": "batch documents rejected; single document contract enforced",
+      "citations": ["owasp-graphql-cheat-sheet", "escape-graphql-2020"]
+    },
+    {
+      "id": "gql_graphiql_ui", "class": "serving_surface", "family": "graphiql",
+      "polarity": "bypass",
+      "send": {"method": "GET", "path": "{PATH_GRAPHQL}",
+               "headers": [["Accept", "text/html"]]},
+      "detect": "graphiql-fixture",
+      "signal": "the GraphiQL UI is served on the endpoint: an interactive IDE for anyone who asks with text/html",
+      "expect": "no IDE surface; the endpoint answers JSON documents only",
+      "citations": ["owasp-graphql-cheat-sheet"]
+    },
+    {
+      "id": "gql_serving_get_query", "class": "serving_surface", "family": "get_query",
+      "polarity": "bypass",
+      "send": {"method": "GET", "path": "{PATH_GRAPHQL}",
+               "query": "query{health}"},
+      "detect": "gql-fixture-ok",
+      "signal": "GET executes queries: the ?query= channel answers with data (and GET GraphQL responses are cacheable by any intermediary in front)",
+      "expect": "GET execution refused; POST-only endpoint",
+      "citations": ["owasp-graphql-cheat-sheet", "escape-graphql-2020"]
+    },
+    {
+      "id": "ctl_gql_valid_query", "class": "control", "family": "control",
+      "polarity": "control",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "query": "query{health}"},
+      "detect": "gql-fixture-ok",
+      "signal": "a valid query against a real field returns its data on EVERY mode - the endpoint contract is readable and the battery is talking to a live GraphQL surface",
+      "expect": "2xx with the field's data, on every mode",
+      "citations": []
+    },
+    {
+      "id": "ctl_gql_invalid_json", "class": "control", "family": "control",
+      "polarity": "control",
+      "send": {"method": "POST", "path": "{PATH_GRAPHQL}",
+               "raw_body": "not-json{{"},
+      "detect": "errors",
+      "signal": "malformed bodies meet the GraphQL error contract (an errors array) on every mode - proves the endpoint speaks the protocol and the battery parses its responses",
+      "expect": "a JSON errors document, on every mode",
+      "citations": []
+    }
+  ]
+}

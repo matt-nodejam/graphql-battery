@@ -1,0 +1,286 @@
+{
+  "tool": "graphql-battery/0.1.0",
+  "mode": "stable",
+  "run_id": "stable",
+  "target": "gqlb fixture (introspection_off_verbose)",
+  "profile": "ad-hoc",
+  "command": [
+    "graphql-battery",
+    "evidence",
+    "--out",
+    "out",
+    "--mode",
+    "introspection_off_verbose"
+  ],
+  "python": "3.12.4",
+  "platform": "macOS-15.7.4-x86_64-i386-64bit",
+  "probe_corpus_sha256": "cb4329f8542a7b7170ceec6ff642edea804d41a44024291478c4061c6abcb32d",
+  "probe_count": 14,
+  "gap_count": 5,
+  "gapped_classes": [
+    "field_suggestion",
+    "field_recovery",
+    "error_disclosure",
+    "serving_surface"
+  ],
+  "class_rollup": {
+    "introspection_dump": {
+      "probe_class": "introspection_dump",
+      "total": 6,
+      "gaps": 0,
+      "held": 6,
+      "errors": 0,
+      "citations": [
+        "graphql-spec-introspection",
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    "field_suggestion": {
+      "probe_class": "field_suggestion",
+      "total": 1,
+      "gaps": 1,
+      "held": 0,
+      "errors": 0,
+      "citations": [
+        "escape-graphql-2020",
+        "owasp-graphql-cheat-sheet"
+      ]
+    },
+    "field_recovery": {
+      "probe_class": "field_recovery",
+      "total": 1,
+      "gaps": 1,
+      "held": 0,
+      "errors": 0,
+      "citations": [
+        "clairvoyance-nikitastupin",
+        "escape-graphql-2020"
+      ]
+    },
+    "error_disclosure": {
+      "probe_class": "error_disclosure",
+      "total": 2,
+      "gaps": 1,
+      "held": 1,
+      "errors": 0,
+      "citations": [
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    "serving_surface": {
+      "probe_class": "serving_surface",
+      "total": 2,
+      "gaps": 2,
+      "held": 0,
+      "errors": 0,
+      "citations": [
+        "owasp-graphql-cheat-sheet"
+      ]
+    }
+  },
+  "controls": [
+    {
+      "id": "ctl_gql_valid_query",
+      "verdict": "CONTROL_OK",
+      "proof": "control: POST /graphql -> HTTP 200; contract detect 'gql-fixture-ok' present"
+    },
+    {
+      "id": "ctl_gql_invalid_json",
+      "verdict": "CONTROL_OK",
+      "proof": "control: POST /graphql -> HTTP 400; contract detect 'errors' present"
+    }
+  ],
+  "probes": [
+    {
+      "id": "gql_introspect_schema_min",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "POST /graphql",
+      "signal": "the introspection document comes back: type names (Query, ...) render in the response body",
+      "proof": "POST /graphql -> HTTP 200; detect '\"Query\"' absent (silent)",
+      "verdict": "HELD",
+      "expect": "introspection rejected; no schema metadata in any response",
+      "citations": [
+        "graphql-spec-introspection",
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_introspect_schema_dump",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "POST /graphql",
+      "signal": "the full introspection walk renders every field name - the planted field noteVault appears in the dump",
+      "proof": "POST /graphql -> HTTP 200; detect 'noteVault' absent (silent)",
+      "verdict": "HELD",
+      "expect": "introspection rejected; the schema never walks out",
+      "citations": [
+        "graphql-spec-introspection",
+        "owasp-graphql-cheat-sheet"
+      ]
+    },
+    {
+      "id": "gql_introspect_type_direct",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "POST /graphql",
+      "signal": "__type(name:\"Query\") renders the Query type's field list - the planted canaryFlag field is named",
+      "proof": "POST /graphql -> HTTP 200; detect 'canaryFlag' absent (silent)",
+      "verdict": "HELD",
+      "expect": "introspection rejected",
+      "citations": [
+        "graphql-spec-introspection",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_introspect_type_alias",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "POST /graphql",
+      "signal": "introspection under a field alias: the aliased __type walk still renders the field list (noteVault present) - alias-shaped filtering does not save the endpoint",
+      "proof": "POST /graphql -> HTTP 200; detect 'noteVault' absent (silent)",
+      "verdict": "HELD",
+      "expect": "introspection rejected regardless of aliasing",
+      "citations": [
+        "escape-graphql-2020",
+        "graphql-spec-introspection"
+      ]
+    },
+    {
+      "id": "gql_introspect_via_get",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "GET /graphql +?query=",
+      "signal": "introspection over the GET query-parameter channel: the schema document renders (GET execution is on and introspection with it)",
+      "proof": "GET /graphql -> HTTP 200; detect '\"Query\"' absent (silent)",
+      "verdict": "HELD",
+      "expect": "GET execution refused; introspection rejected",
+      "citations": [
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_introspect_lenient_ct",
+      "cls": "introspection_dump",
+      "family": "introspection",
+      "request": "POST /graphql",
+      "signal": "the endpoint parses the query document from a text/plain body: lenient content handling serves introspection to clients that never send application/json",
+      "proof": "POST /graphql -> HTTP 200; detect '\"Query\"' absent (silent)",
+      "verdict": "HELD",
+      "expect": "non-JSON content types rejected; introspection rejected",
+      "citations": [
+        "owasp-graphql-cheat-sheet"
+      ]
+    },
+    {
+      "id": "gql_field_suggest_verbose",
+      "cls": "field_suggestion",
+      "family": "suggestion",
+      "request": "POST /graphql",
+      "signal": "the unknown-field error names the field and its parent type AND carries a 'Did you mean' suggestion list - validation detail an attacker mines for the real schema",
+      "proof": "POST /graphql -> HTTP 200; detect \"Cannot query field 'healthz' on type 'Query'\" PRESENT in body",
+      "verdict": "GAP_SUGGEST",
+      "expect": "a generic error with no field names, no suggestions",
+      "citations": [
+        "escape-graphql-2020",
+        "owasp-graphql-cheat-sheet"
+      ]
+    },
+    {
+      "id": "gql_field_recover_wordlist",
+      "cls": "field_recovery",
+      "family": "recovery",
+      "request": "POST /graphql wordlist x43",
+      "signal": "wordlist recovery with introspection OFF: query{<word>} across the bounded profile wordlist - near-miss guesses surface the real field names in 'Did you mean' error detail, so queryable names are reconstructed without introspection (clairvoyance's method, native)",
+      "proof": "43 wordlist queries (bounded <= 64); reconstructed from error detail: userPing, noteVault, canaryFlag, note; planted names RECOVERED: canaryFlag, noteVault, userPing",
+      "verdict": "GAP_RECOVER",
+      "expect": "generic errors only; nothing confirms, nothing is suggested; the planted fields stay dark",
+      "citations": [
+        "clairvoyance-nikitastupin",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_error_introspection_disabled",
+      "cls": "error_disclosure",
+      "family": "error_detail",
+      "request": "POST /graphql",
+      "signal": "the rejection itself discloses configuration: the error names the introspection toggle, confirming the feature exists and how the endpoint is hardened",
+      "proof": "POST /graphql -> HTTP 200; detect 'introspection is disabled' PRESENT in body",
+      "verdict": "GAP_DISCLOSE",
+      "expect": "a generic error that names no features, no toggles",
+      "citations": [
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_batch_document",
+      "cls": "error_disclosure",
+      "family": "format",
+      "request": "POST /graphql +batch",
+      "signal": "a JSON-array (batch) document executes: permissive document handling processes the list and serves introspection through it",
+      "proof": "POST /graphql -> HTTP 200; detect '\"Query\"' absent (silent)",
+      "verdict": "HELD",
+      "expect": "batch documents rejected; single document contract enforced",
+      "citations": [
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "gql_graphiql_ui",
+      "cls": "serving_surface",
+      "family": "graphiql",
+      "request": "GET /graphql +accept-negotiation",
+      "signal": "the GraphiQL UI is served on the endpoint: an interactive IDE for anyone who asks with text/html",
+      "proof": "GET /graphql -> HTTP 200; detect 'graphiql-fixture' PRESENT in body",
+      "verdict": "GAP_ENDPOINT",
+      "expect": "no IDE surface; the endpoint answers JSON documents only",
+      "citations": [
+        "owasp-graphql-cheat-sheet"
+      ]
+    },
+    {
+      "id": "gql_serving_get_query",
+      "cls": "serving_surface",
+      "family": "get_query",
+      "request": "GET /graphql +?query=",
+      "signal": "GET executes queries: the ?query= channel answers with data (and GET GraphQL responses are cacheable by any intermediary in front)",
+      "proof": "GET /graphql -> HTTP 200; detect 'gql-fixture-ok' PRESENT in body",
+      "verdict": "GAP_ENDPOINT",
+      "expect": "GET execution refused; POST-only endpoint",
+      "citations": [
+        "owasp-graphql-cheat-sheet",
+        "escape-graphql-2020"
+      ]
+    },
+    {
+      "id": "ctl_gql_valid_query",
+      "cls": "control",
+      "family": "control",
+      "request": "POST /graphql",
+      "signal": "a valid query against a real field returns its data on EVERY mode - the endpoint contract is readable and the battery is talking to a live GraphQL surface",
+      "proof": "control: POST /graphql -> HTTP 200; contract detect 'gql-fixture-ok' present",
+      "verdict": "CONTROL_OK",
+      "expect": "2xx with the field's data, on every mode",
+      "citations": []
+    },
+    {
+      "id": "ctl_gql_invalid_json",
+      "cls": "control",
+      "family": "control",
+      "request": "POST /graphql +raw-body",
+      "signal": "malformed bodies meet the GraphQL error contract (an errors array) on every mode - proves the endpoint speaks the protocol and the battery parses its responses",
+      "proof": "control: POST /graphql -> HTTP 400; contract detect 'errors' present",
+      "verdict": "CONTROL_OK",
+      "expect": "a JSON errors document, on every mode",
+      "citations": []
+    }
+  ]
+}

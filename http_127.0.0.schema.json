@@ -1,0 +1,1 @@
+{"types": [{"name": "Query", "fields": [{"name": "health"}, {"name": "userPing"}]}]}
