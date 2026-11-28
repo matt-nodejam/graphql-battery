@@ -43,19 +43,41 @@ def clairvoyance_verdicts(binary: str, endpoint_url: str,
                           timeout: float = 120.0) -> dict:
     """Run clairvoyance against a LOOPBACK endpoint and merge its recovered
     names. Returns {tool, status: ok|refused|error, reason, names: [...]}.
-    Detection-only: the tool's output JSON is READ, never executed."""
+    Detection-only: the tool's output JSON is READ, never executed.
+
+    Invocation notes from the 2026-11-28 box verification: clairvoyance 2.5.5
+    takes the URL POSITIONALLY (there is no -u flag — the earlier default
+    guessed `-u` and exit-2'd), and its brute force needs -w WORDLIST, so the
+    hook writes the battery's own bounded DEFAULT_FIELDS list to a temp file
+    and passes it. GQLB_CLAIRVOYANCE_ARGS overrides the whole argv template
+    ({url}, {out}, {words} placeholders)."""
     host = (urlsplit(endpoint_url).hostname or "").lower()
     if host not in LOOPBACK_HOSTS:
         return {"tool": "clairvoyance", "status": "refused",
                 "reason": f"target host {host!r} is not loopback (no-egress law)",
                 "names": []}
-    out_path = Path(endpoint_url.replace("://", "_").replace("/", "_")
-                    or "cvout").with_suffix(".schema.json")
+    # absolute paths: the subprocess runs with cwd=venv/bin, so a relative
+    # -o/-w would point somewhere the tool cannot see (the 2026-11-28 box
+    # verification caught this as an argparse exit 2 on the -w file)
+    out_path = (Path(endpoint_url.replace("://", "_").replace("/", "_")
+                or "cvout").with_suffix(".schema.json")).resolve()
+    words_path = out_path.with_suffix(".words.txt")
+    template = os.environ.get("GQLB_CLAIRVOYANCE_ARGS", "")
+    if template:
+        argv = [part.replace("{url}", endpoint_url)
+                .replace("{out}", str(out_path))
+                .replace("{words}", str(words_path))
+                for part in template.split()]
+    else:
+        from .context import DEFAULT_FIELDS
+        words_path.write_text("\n".join(DEFAULT_FIELDS) + "\n",
+                              encoding="utf-8")
+        argv = [binary, endpoint_url, "-o", str(out_path),
+                "-w", str(words_path), "-c", "2"]
     try:
-        proc = subprocess.run(
-            [binary, "-u", endpoint_url, "-o", str(out_path)],
-            capture_output=True, text=True, timeout=timeout,
-            cwd=str(Path(binary).parent))
+        proc = subprocess.run(argv, capture_output=True, text=True,
+                              timeout=timeout,
+                              cwd=str(Path(binary).parent))
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"tool": "clairvoyance", "status": "error",
                 "reason": f"invocation failed: {exc}", "names": []}
@@ -70,7 +92,7 @@ def clairvoyance_verdicts(binary: str, endpoint_url: str,
         pass
     status = "ok" if proc.returncode == 0 else "error"
     reason = "" if status == "ok" else \
-        f"exit {proc.returncode}: {(proc.stderr or proc.stdout or '')[:200]}"
+        f"exit {proc.returncode}: {(proc.stderr or proc.stdout or '')[:400]}"
     return {"tool": "clairvoyance", "status": status, "reason": reason,
             "names": names}
 

@@ -146,9 +146,10 @@ def respond(query: str, mode: str) -> dict:
             if "__type(" in query or "__type (" in query:
                 name = re.search(r'__type\s*\(\s*name\s*:\s*"([^"]+)"', query)
                 if name and name.group(1) == "Query":
-                    return {"data": {"__type": _schema_doc()["types"][0]}}
-                return {"data": {"__type": None}}
-            return {"data": {"__schema": _schema_doc()}}
+                    return {"data": {"__type": _schema_doc()["types"][0]},
+                            "errors": []}
+                return {"data": {"__type": None}, "errors": []}
+            return {"data": {"__schema": _schema_doc()}, "errors": []}
         if verbose:
             return {"errors": [{"message": INTROSPECTION_DISABLED}]}
         return {"errors": [{"message": GENERIC_ERROR}]}
@@ -163,8 +164,25 @@ def respond(query: str, mode: str) -> dict:
                 detail += " Did you mean " + " or ".join(f"'{s}'" for s in near) + "?"
             return {"errors": [{"message": detail}]}
         return {"errors": [{"message": GENERIC_ERROR}]}
+    # a subselection on a leaf field is an error on a real server ("Field 'x'
+    # must not have a selection since type 'String' has no subfields") — and
+    # that differential is exactly how clairvoyance infers a field's TypeRef
+    # (2026-11-28 box verification). Guard: batched multi-document probes
+    # (a second document after a closing brace) keep their own handling.
+    inner = query[query.find("{") + 1:query.rfind("}")] if "{" in query else ""
+    if inner and "{" in inner and not re.search(r"\}\s*\w", query):
+        if verbose:
+            first = fields[0] if fields else "field"
+            return {"errors": [{"message": (
+                f"Field '{first}' must not have a selection since type "
+                "'String' has no subfields.")}], "data": None}
+        return {"errors": [{"message": GENERIC_ERROR}]}
     data = {f: FIELD_VALUES[f] for f in fields if f in SCHEMA_FIELDS}
-    return {"data": data}
+    # real servers commonly include the errors key even on clean data
+    # responses (the GraphQL spec allows errors alongside data); clairvoyance
+    # 2.5.5 reads response["errors"] unconditionally, so the key must be here
+    # for the cross-check to complete (2026-11-28 box verification)
+    return {"data": data, "errors": []}
 
 
 class FixtureHandler(BaseHTTPRequestHandler):

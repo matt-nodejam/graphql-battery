@@ -1,6 +1,6 @@
 # GraphQL battery report — gqlb fixture (introspection_on)
 
-run `stable` · graphql-battery/0.1.0 · python 3.12.4 · macOS-15.7.4-x86_64-i386-64bit
+run `stable` · graphql-battery/0.1.0 · python 3.11.15 · macOS-15.7.4-x86_64-i386-64bit
 
 command: `graphql-battery evidence --out out --mode introspection_on`
 

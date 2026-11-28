@@ -12,7 +12,7 @@
     "--mode",
     "introspection_off_verbose"
   ],
-  "python": "3.12.4",
+  "python": "3.11.15",
   "platform": "macOS-15.7.4-x86_64-i386-64bit",
   "probe_corpus_sha256": "cb4329f8542a7b7170ceec6ff642edea804d41a44024291478c4061c6abcb32d",
   "probe_count": 14,
